@@ -1,0 +1,185 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../backend/node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  organizer
+  participant
+}
+
+enum EventCategory {
+  workshop
+  hackathon
+  seminar
+  competition
+  meetup
+}
+
+enum EventVisibility {
+  public
+  college_only
+  invited
+}
+
+enum RegistrationStatus {
+  going
+  waitlist
+  cancelled
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  refunded
+  failed
+}
+
+model College {
+  id             Int              @id @default(autoincrement())
+  name           String
+  domain         String?          @unique
+  logoUrl        String?
+  city           String?
+  createdAt      DateTime         @default(now())
+  users          User[]
+  events         Event[]
+  invitedColleges InvitedCollege[]
+
+  @@map("colleges")
+}
+
+model User {
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
+  password       String?
+  phone          String?        @unique
+  googleId       String?        @unique
+  avatar         String?
+  role           Role           @default(participant)
+  collegeId      Int?
+  college        College?       @relation(fields: [collegeId], references: [id])
+  refreshToken   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  events         Event[]        @relation("OrganizerEvents")
+  registrations  Registration[]
+  scannedTickets Attendance[]   @relation("ScannedBy")
+
+  @@map("users")
+}
+
+model Event {
+  id              Int              @id @default(autoincrement())
+  title           String
+  slug            String           @unique
+  description     String
+  bannerUrl       String?
+  category        EventCategory
+  date            DateTime
+  endDate         DateTime?
+  venue           String
+  onlineLink      String?
+  maxParticipants Int
+  deadline        DateTime
+  visibility      EventVisibility  @default(public)
+  isPaid          Boolean          @default(false)
+  ticketPrice     Float            @default(0)
+  organizerId     String
+  organizer       User             @relation("OrganizerEvents", fields: [organizerId], references: [id])
+  collegeId       Int?
+  college         College?         @relation(fields: [collegeId], references: [id])
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  registrations   Registration[]
+  invitedColleges InvitedCollege[]
+  tickets         Ticket[]
+
+  @@map("events")
+}
+
+model InvitedCollege {
+  id        Int     @id @default(autoincrement())
+  eventId   Int
+  event     Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  collegeId Int
+  college   College @relation(fields: [collegeId], references: [id])
+
+  @@unique([eventId, collegeId])
+  @@map("invited_colleges")
+}
+
+model Registration {
+  id        Int                 @id @default(autoincrement())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id])
+  eventId   Int
+  event     Event               @relation(fields: [eventId], references: [id])
+  status    RegistrationStatus  @default(going)
+  qrCode    String?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  payment   Payment?
+  ticket    Ticket?
+
+  @@unique([userId, eventId])
+  @@map("registrations")
+}
+
+model Payment {
+  id                Int           @id @default(autoincrement())
+  registrationId    Int           @unique
+  registration      Registration  @relation(fields: [registrationId], references: [id])
+  amount            Float
+  currency          String        @default("INR")
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  razorpaySignature String?
+  status            PaymentStatus @default(pending)
+  receipt           String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@map("payments")
+}
+
+model Ticket {
+  id             Int          @id @default(autoincrement())
+  registrationId Int          @unique
+  registration   Registration @relation(fields: [registrationId], references: [id])
+  eventId        Int
+  event          Event        @relation(fields: [eventId], references: [id])
+  userId         String
+  qrData         String       @unique
+  isUsed         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  attendance     Attendance?
+
+  @@map("tickets")
+}
+
+model Attendance {
+  id          Int      @id @default(autoincrement())
+  ticketId    Int      @unique
+  ticket      Ticket   @relation(fields: [ticketId], references: [id])
+  scannedById String
+  scannedBy   User     @relation("ScannedBy", fields: [scannedById], references: [id])
+  scannedAt   DateTime @default(now())
+
+  @@map("attendance")
+}
